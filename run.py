@@ -70,8 +70,20 @@ def numbers():
     rows = sorted((o for o in rows if not o.get("isUpsell")), key=lambda o: o["createdAt"])  # paid orders only
     today = [o for o in rows if ts(o["createdAt"]).astimezone(NY).date() == day]
     seen_any = (ap.get("approvedCount") or 0) + (ap.get("declinedCount") or 0)
-    return {"revenue": amt(sa.get("total")), "orders": len(today), "rows": rows,
+    return {"revenue": amt(sa.get("total")), "orders": len(today), "rows": rows, "last_week": last_week(day),
             "approval": round(100 * (ap.get("approvalRate") or 0)) if seen_any else None}
+
+
+def last_week(day):
+    """Revenue on the same day last week up to the same time (sum of paid orders, which matches the dashboard)."""
+    try:
+        d = day - dt.timedelta(days=7)
+        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)
+        rows = reign("/orders", {"storeIds": ENV["REIGN_STORE_IDS"], "from": d.isoformat(), "to": d.isoformat(),
+                                 "pageSize": 500}).get("data", [])
+        return round(sum(amt(o["total"]) for o in rows if ts(o["createdAt"]) <= cutoff), 2) or None
+    except Exception:
+        return None
 
 
 def product(oid):
@@ -211,7 +223,7 @@ def main():
                     state["last_slot"] = slot
         if json.dumps(state, sort_keys=True) != before:
             gist("PATCH", ENV["STATE_GIST"], {"state.json": state})
-        gist("PATCH", ENV["WIDGET_GIST"], {"reign.json": {k: n[k] for k in ("revenue", "orders", "approval")}
+        gist("PATCH", ENV["WIDGET_GIST"], {"reign.json": {k: n[k] for k in ("revenue", "orders", "approval", "last_week")}
                                            | {"at": int(time.time())}})
         status.append("widget:ok")
     except Exception as e:
