@@ -1,0 +1,28 @@
+name: run
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = normal, check = only read and refresh the widget"
+        default: check
+permissions:
+  contents: read
+concurrency:
+  group: run
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 run.py "${{ github.event.inputs.mode || 'run' }}"
+        env:
+          PUSHWARD_KEY: ${{ secrets.PUSHWARD_KEY }}
+          REIGN_API_KEY: ${{ secrets.REIGN_API_KEY }}
+          REIGN_STORE_IDS: ${{ secrets.REIGN_STORE_IDS }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          STATE_GIST: ${{ secrets.STATE_GIST }}
+          WIDGET_GIST: ${{ secrets.WIDGET_GIST }}
