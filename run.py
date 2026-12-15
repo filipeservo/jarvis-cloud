@@ -14,6 +14,7 @@ NY, AMS = ZoneInfo("America/New_York"), ZoneInfo("Europe/Amsterdam")
 SLOTS = ["08:00", "10:30", "13:00", "16:10", "18:30", "21:00", "23:00"]
 SLOT_LATE_MIN = 60                     # GitHub can start a scheduled run late; after this a slot is skipped
 CAP_ACTIVITY, CAP_NOTIF = 240, 480     # free plan: 250 / 500 a month
+BACKUP_AFTER_S = 30 * 60               # the Mac takes over when the cloud has been silent this long
 MAX_SINGLE = 5                         # more new orders at once: one summary push
 SLUG, CYAN, NAVY = "reign-vandaag", "#22D3EE", "#050A18"
 ENV = os.environ
@@ -205,15 +206,20 @@ def check_orders(n, state, notif_used):
 
 
 def main():
-    mode = sys.argv[1] if len(sys.argv) > 1 else "run"
+    mode = sys.argv[1] if len(sys.argv) > 1 else "run"   # run (cloud) | backup (Mac) | check (read only)
     try:
+        if mode == "backup" and time.time() - load_state().get("cloud_at", 0) < BACKUP_AFTER_S:
+            print("skip: cloud is running")
+            return
         n = numbers()
         status.append("reign:ok")
         act_used, notif_used = usage()
         status.append("pushward:ok")
         state = load_state()
-        before = json.dumps(state, sort_keys=True)
         if mode == "run":
+            state["cloud_at"] = int(time.time())
+        before = json.dumps(state, sort_keys=True)
+        if mode in ("run", "backup"):
             check_orders(n, state, notif_used)
             slot = due_slot(state)
             if slot:
